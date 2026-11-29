@@ -8,13 +8,18 @@ concurrency:
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   prepare:
-    runs-on: ubuntu-latest
+    name: prepare
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
-    if: github.ref == 'refs/heads/main'
+    if: ${{ github.ref == 'refs/heads/main' }}
     permissions:
-      actions: read
+      actions: read # check the CI run of the release commit
       contents: read
     env:
       MISE_DISABLE_TOOLS: hk
@@ -58,7 +63,7 @@ jobs:
           cargo release "$version" --execute --no-confirm
           echo 'push=true' >> "$GITHUB_OUTPUT"
       - name: Create release App token
-        if: steps.prepare.outputs.push == 'true'
+        if: ${{ steps.prepare.outputs.push == 'true' }}
         id: app-token
         uses: actions/create-github-app-token@v3.3.0
         with:
@@ -66,7 +71,7 @@ jobs:
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
       - name: Push release
-        if: steps.prepare.outputs.push == 'true'
+        if: ${{ steps.prepare.outputs.push == 'true' }}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           RELEASE_TAG: ${{ steps.prepare.outputs.tag }}
