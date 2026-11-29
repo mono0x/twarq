@@ -16,18 +16,15 @@ jobs:
     permissions:
       actions: read
       contents: read
-    env:
-      MISE_DISABLE_TOOLS: hk
+    outputs:
+      tag: ${{ steps.prepare.outputs.tag }}
+      push: ${{ steps.prepare.outputs.push }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - uses: jdx/mise-action@v5.2.0
-        with:
-          version: 2026.10.17
-          cache: false
       - name: Prepare release
         id: prepare
         env:
@@ -53,12 +50,22 @@ jobs:
             echo 'The latest push CI run for this commit must succeed first' >&2
             exit 1
           fi
-          git config user.name 'github-actions[bot]'
-          git config user.email 'github-actions[bot]@users.noreply.github.com'
-          cargo release "$version" --execute --no-confirm
           echo 'push=true' >> "$GITHUB_OUTPUT"
+
+  push:
+    needs: prepare
+    if: needs.prepare.outputs.push == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - name: Create release App token
-        if: steps.prepare.outputs.push == 'true'
         id: app-token
         uses: actions/create-github-app-token@v3.3.0
         with:
@@ -66,10 +73,24 @@ jobs:
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
       - name: Push release
-        if: steps.prepare.outputs.push == 'true'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          RELEASE_TAG: ${{ steps.prepare.outputs.tag }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         run: |
+          # The version is bumped with sed and awk rather than cargo-release so that
+          # no third-party tool runs in the job that holds the App key.
+          version=${RELEASE_TAG#v}
+          sed -i "0,/^version = .*/s//version = \"$version\"/" Cargo.toml
+          awk -v version="$version" '
+            $0 == "name = \"twarq\"" { found = 1 }
+            found && /^version = / { $0 = "version = \"" version "\""; found = 0 }
+            { print }
+          ' Cargo.lock > "$RUNNER_TEMP/Cargo.lock"
+          mv "$RUNNER_TEMP/Cargo.lock" Cargo.lock
+          test "$(git diff --numstat)" = "$(printf '1\t1\tCargo.lock\n1\t1\tCargo.toml')"
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git commit --all --message "Bump version to $version"
+          git tag "$RELEASE_TAG"
           git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
             push --atomic origin HEAD:refs/heads/main "refs/tags/$RELEASE_TAG"
