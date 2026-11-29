@@ -8,13 +8,18 @@ concurrency:
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   prepare:
-    runs-on: ubuntu-latest
+    name: prepare
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
-    if: github.ref == 'refs/heads/main'
+    if: ${{ github.ref == 'refs/heads/main' }}
     permissions:
-      actions: read
+      actions: read # check the CI run of the release commit
       contents: read
     outputs:
       tag: ${{ steps.prepare.outputs.tag }}
@@ -53,9 +58,10 @@ jobs:
           echo 'push=true' >> "$GITHUB_OUTPUT"
 
   push:
+    name: push
     needs: prepare
-    if: needs.prepare.outputs.push == 'true'
-    runs-on: ubuntu-latest
+    if: ${{ needs.prepare.outputs.push == 'true' }}
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     environment: release
     permissions:

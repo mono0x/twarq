@@ -9,9 +9,14 @@ permissions: {}
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+
 jobs:
   lint:
-    runs-on: ubuntu-latest
+    name: lint
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -28,12 +33,13 @@ jobs:
           hk check --all
 
   test:
+    name: test
     timeout-minutes: 60
     strategy:
       matrix:
         include:
           - target: x86_64-unknown-linux-gnu
-            os: ubuntu-latest
+            os: ubuntu-26.04
           - target: x86_64-apple-darwin
             os: macos-15-intel
           - target: aarch64-apple-darwin
@@ -43,6 +49,7 @@ jobs:
       contents: read
     env:
       MISE_DISABLE_TOOLS: hk
+      TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -52,9 +59,9 @@ jobs:
           version: 2026.10.17
       - name: Set up Rust toolchain
         run: |
-          rustup target add ${{ matrix.target }}
+          rustup target add "$TARGET"
           rustup component add clippy
       - run: |
-          cargo clippy --all-targets --target ${{ matrix.target }} -- -D warnings
+          cargo clippy --all-targets --target "$TARGET" -- -D warnings
       - run: |
-          cargo test --target ${{ matrix.target }}
+          cargo test --target "$TARGET"

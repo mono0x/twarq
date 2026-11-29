@@ -8,15 +8,20 @@ on:
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build:
+    name: build
     # The Apple SDK is needed to cross-compile the macOS targets.
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 120
     permissions:
       contents: read
-      id-token: write
-      attestations: write
+      id-token: write # actions/attest signs the provenance with OIDC
+      attestations: write # actions/attest stores the attestation
     env:
       MISE_DISABLE_TOOLS: hk
     steps:
