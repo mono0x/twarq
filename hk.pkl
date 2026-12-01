@@ -1,13 +1,15 @@
-amends "package://github.com/jdx/hk/releases/download/v2.7.0/hk@2.7.0#/Config.pkl"
+amends "hk:/Config.pkl"
 
-import "package://github.com/jdx/hk/releases/download/v2.7.0/hk@2.7.0#/Builtins.pkl"
+import "hk:/Builtins.pkl"
 
 steps {
   ["cargo-fmt"] = Builtins.cargo_fmt
   ["dprint"] = (Builtins.dprint) {
     glob = "**/*.{json,jsonc,md,yaml,yml,toml}"
   }
-  ["pkl"] = Builtins.pkl
+  ["pkl"] = (Builtins.pkl) {
+    check = "pkl eval --external-module-reader 'hk=mise exec -- hk read' {{files}} >/dev/null"
+  }
   ["pkl-format"] = Builtins.pkl_format
   ["jactionlint"] {
     glob = List(".github/workflows/*.yml", ".github/workflows/*.yaml", "**/action.{yml,yaml}")
