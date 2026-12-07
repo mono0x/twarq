@@ -8,19 +8,34 @@ steps {
     glob = "**/*.{json,jsonc,md,yaml,yml,toml}"
   }
   ["pkl"] = (Builtins.pkl) {
-    check = "pkl eval --external-module-reader 'hk=mise exec -- hk read' {{files}} >/dev/null"
+    check = new CommandSpec {
+      command = "pkl eval --external-module-reader 'hk=mise exec -- hk read' {{files}} >/dev/null"
+      effect = "read"
+    }
   }
   ["pkl-format"] = Builtins.pkl_format
   ["jactionlint"] {
     glob = List(".github/workflows/*.yml", ".github/workflows/*.yaml", "**/action.{yml,yaml}")
     batch = true
     diagnostic_format = "sarif"
-    check = "jactionlint --format sarif {{files}}"
-    check_diff = "hk util sarif-diff -- jactionlint --format sarif {{files}}"
-    fix = "jactionlint --fix {{files}}"
+    check = new CommandSpec {
+      command = "jactionlint --format sarif {{files}}"
+      effect = "read"
+    }
+    check_diff = new CommandSpec {
+      command = "hk util sarif-diff -- jactionlint --format sarif {{files}}"
+      effect = "read"
+    }
+    fix = new CommandSpec {
+      command = "jactionlint --fix {{files}}"
+      effect = "write"
+    }
   }
   ["secretlint"] {
     glob = "**/*"
-    check = "mise exec -- secretlint --no-glob {{ files }}"
+    check = new CommandSpec {
+      command = "mise exec -- secretlint --no-glob {{ files }}"
+      effect = "read"
+    }
   }
 }
