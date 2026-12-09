@@ -1261,7 +1261,7 @@ dependencies = [
 
 [[package]]
 name = "twarq"
-version = "0.20261130.13"
+version = "0.20261209.14"
 dependencies = [
  "anyhow",
  "axum",
