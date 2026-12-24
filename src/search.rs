@@ -1,6 +1,6 @@
 use std::io::Write;
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use rusqlite::Connection;
 
 use crate::cli::SearchArgs;
@@ -31,11 +31,13 @@ pub fn run(conn: &Connection, out: &mut impl Write, args: &SearchArgs) -> Result
     }
 
     if let Some(since) = &args.since {
+        validate_date(conn, since)?;
         conditions.push("t.created_at >= datetime(?)".into());
         params.push(since.clone());
     }
     if let Some(until) = &args.until {
-        // Inclusive of the whole end day when a bare date is given.
+        validate_date(conn, until)?;
+        // Include the entire end date.
         conditions.push("t.created_at < datetime(?, '+1 day')".into());
         params.push(until.clone());
     }
@@ -104,4 +106,12 @@ fn where_clause(conditions: &[String]) -> String {
     } else {
         conditions.join(" AND ")
     }
+}
+
+fn validate_date(conn: &Connection, value: &str) -> Result<()> {
+    let valid: bool = conn.query_row("SELECT date(?1, '+0 days') IS ?1", [value], |row| {
+        row.get(0)
+    })?;
+    ensure!(valid, "expected a valid YYYY-MM-DD date, got {value:?}");
+    Ok(())
 }

@@ -208,6 +208,19 @@ mod tests {
     }
 
     #[test]
+    fn search_validates_calendar_dates() {
+        let (_dir, db) = setup();
+        for flag in ["--since", "--until"] {
+            for value in ["2018/09/30", "2019-02-29", "2018-09-30 12:00:00"] {
+                let cli =
+                    Cli::try_parse_from(["twarq", "search", "--db", &db, flag, value]).unwrap();
+                assert!(run(cli, &mut Vec::new()).is_err());
+            }
+            run_cli(&["twarq", "search", "--db", &db, flag, "2020-02-29"]);
+        }
+    }
+
+    #[test]
     fn search_filters() {
         let (_dir, db) = setup();
 
