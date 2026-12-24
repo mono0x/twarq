@@ -317,6 +317,14 @@ mod tests {
     }
 
     #[test]
+    fn query_stops_before_evaluating_the_next_row() {
+        let (_dir, db) = setup();
+        let sql = "SELECT 1 AS n UNION ALL SELECT json('invalid')";
+        let rows = jsonl(&run_cli(&["twarq", "query", "--db", &db, sql, "-n", "1"]));
+        assert_eq!(rows, [serde_json::json!({"n": 1})]);
+    }
+
+    #[test]
     fn query_expands_json_lists() {
         let (_dir, db) = setup();
 

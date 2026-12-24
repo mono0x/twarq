@@ -51,41 +51,34 @@ pub fn run_query(
         .columns()
         .map(|c| (c.name().to_string(), c.decl_type().map(str::to_uppercase)))
         .collect();
-    let mut rows = stmt.query(params_from_iter(params))?;
-
-    let mut records: Vec<Vec<Value>> = Vec::new();
-    while let Some(row) = rows.next()? {
-        if limit.is_some_and(|limit| records.len() >= limit) {
-            break;
-        }
-        let record = columns
-            .iter()
-            .enumerate()
-            .map(|(i, (_, decl_type))| Ok(to_json(row.get_ref(i)?, decl_type.as_deref())))
-            .collect::<Result<Vec<_>>>()?;
-        records.push(record);
-    }
+    let records = stmt
+        .query_map(params_from_iter(params), |row| {
+            columns
+                .iter()
+                .enumerate()
+                .map(|(i, (_, decl_type))| Ok(to_json(row.get_ref(i)?, decl_type.as_deref())))
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })?
+        .take(limit.unwrap_or(usize::MAX));
 
     match format {
         Format::Jsonl => {
             for record in records {
-                writeln!(out, "{}", Value::Object(to_object(&columns, record)))?;
+                writeln!(out, "{}", Value::Object(to_object(&columns, record?)))?;
             }
         }
         Format::Json => {
-            let objects: Vec<Value> = records
-                .into_iter()
-                .map(|record| Value::Object(to_object(&columns, record)))
-                .collect();
+            let objects = records
+                .map(|record| Ok(Value::Object(to_object(&columns, record?))))
+                .collect::<rusqlite::Result<Vec<_>>>()?;
             serde_json::to_writer_pretty(&mut *out, &objects)?;
             writeln!(out)?;
         }
         Format::Table => {
+            let cells = records
+                .map(|record| Ok(record?.iter().map(to_cell).collect::<Vec<_>>()))
+                .collect::<rusqlite::Result<Vec<_>>>()?;
             let names: Vec<String> = columns.into_iter().map(|(name, _)| name).collect();
-            let cells: Vec<Vec<String>> = records
-                .iter()
-                .map(|record| record.iter().map(to_cell).collect())
-                .collect();
             write_table(out, &names, &cells)?;
         }
     }
