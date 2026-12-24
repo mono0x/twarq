@@ -284,34 +284,32 @@ fn import_archive(conn: &Connection, path: &Path, verbose: bool) -> Result<()> {
             log(verbose, &format!("{name}: {} likes", likes.len()));
         } else if is_data_file(base, "follower") {
             let followers: Vec<FollowerWrapper> = parse_data_file(zip.by_index(i)?, name)?;
-            import_follows(
+            stats.followers += import_follows(
                 &tx,
                 &account,
                 followers.iter().map(|w| &w.follower),
                 "INSERT OR IGNORE INTO followers (account_id, follower_id, user_link)
                  VALUES (?, ?, ?)",
             )?;
-            stats.followers += followers.len();
             log(verbose, &format!("{name}: {} followers", followers.len()));
         } else if is_data_file(base, "following") {
             let following: Vec<FollowingWrapper> = parse_data_file(zip.by_index(i)?, name)?;
-            import_follows(
+            stats.following += import_follows(
                 &tx,
                 &account,
                 following.iter().map(|w| &w.following),
                 "INSERT OR IGNORE INTO following (account_id, following_id, user_link)
                  VALUES (?, ?, ?)",
             )?;
-            stats.following += following.len();
             log(verbose, &format!("{name}: {} following", following.len()));
         }
     }
     tx.commit()?;
 
     println!(
-        "@{}: imported {} tweets ({} deleted), {} likes, {} followers, {} following",
+        "@{}: added or updated {} tweets ({} deleted), {} likes, {} followers, {} following",
         account.username,
-        stats.tweets,
+        stats.tweets + stats.deleted_tweets,
         stats.deleted_tweets,
         stats.likes,
         stats.followers,
@@ -395,7 +393,7 @@ fn import_tweets(
                 (excluded.favorite_count != tweets.favorite_count
                  OR excluded.retweet_count != tweets.retweet_count))",
     )?;
-    let mut skipped = 0usize;
+    let mut changed = 0;
     for wrapper in tweets {
         let tweet = &wrapper.tweet;
         let Some(created_at) = parse_created_at(&tweet.created_at) else {
@@ -406,12 +404,12 @@ fn import_tweets(
                     tweet.id_str, tweet.created_at
                 ),
             );
-            skipped += 1;
+            stats.skipped += 1;
             continue;
         };
         let entities = &tweet.entities;
         let media = &tweet.extended_entities.media;
-        insert.execute(params![
+        changed += insert.execute(params![
             account.account_id,
             tweet.id_str,
             tweet.full_text,
@@ -443,11 +441,10 @@ fn import_tweets(
         ])?;
     }
 
-    stats.skipped += skipped;
     if deleted {
-        stats.deleted_tweets += tweets.len() - skipped;
+        stats.deleted_tweets += changed;
     } else {
-        stats.tweets += tweets.len() - skipped;
+        stats.tweets += changed;
     }
     Ok(())
 }
@@ -463,14 +460,13 @@ fn import_likes(
     )?;
     for wrapper in likes {
         let like = &wrapper.like;
-        insert.execute(params![
+        stats.likes += insert.execute(params![
             account.account_id,
             like.tweet_id,
             like.full_text,
             like.expanded_url
         ])?;
     }
-    stats.likes += likes.len();
     Ok(())
 }
 
@@ -480,14 +476,15 @@ fn import_follows<'a>(
     account: &Account,
     follows: impl IntoIterator<Item = &'a Follow>,
     insert_sql: &str,
-) -> Result<()> {
+) -> Result<usize> {
+    let mut inserted = 0;
     let mut insert = conn.prepare(insert_sql)?;
     for follow in follows {
-        insert.execute(params![
+        inserted += insert.execute(params![
             account.account_id,
             follow.account_id,
             follow.user_link
         ])?;
     }
-    Ok(())
+    Ok(inserted)
 }
