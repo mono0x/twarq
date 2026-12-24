@@ -579,6 +579,14 @@ mod tests {
     }
 
     #[test]
+    fn mcp_rejects_public_listeners() {
+        for addr in ["0.0.0.0:0", "[::]:0"] {
+            let error = mcp::run_http(Path::new("missing.db"), addr.parse().unwrap()).unwrap_err();
+            assert!(error.to_string().contains("loopback"));
+        }
+    }
+
+    #[test]
     fn mcp_serves_tools_over_http() {
         use axum::body::{Body, to_bytes};
         use axum::http::Request;

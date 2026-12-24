@@ -33,7 +33,10 @@ twarq mcp --db archive.db --http 127.0.0.1:8080
 
 With `--http` the same tools are served over Streamable HTTP at
 `http://<addr>/mcp` (`"url"` instead of `"command"` in the client config).
-The HTTP mode is stateless — no session handling — and only accepts
-requests whose `Host` header is a loopback address, which is what protects
-a locally running server from DNS rebinding. Put it behind a reverse proxy
-or a tunnel if you need to reach it from another machine.
+The HTTP server is stateless and has no authentication. It binds only to
+loopback addresses. Any local client can read the archive. The loopback
+`Host` check guards against DNS rebinding. For remote access, use an
+authenticated tunnel or a reverse proxy that enforces authentication and
+encrypts traffic.
+Configure the proxy or tunnel to send a loopback `Host` header such as
+`127.0.0.1:8080` to twarq.

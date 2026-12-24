@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
@@ -34,6 +34,10 @@ pub fn run_stdio(db: &Path) -> Result<()> {
 
 /// Runs the MCP server over Streamable HTTP at `/mcp` on `addr`.
 pub fn run_http(db: &Path, addr: SocketAddr) -> Result<()> {
+    ensure!(
+        addr.ip().is_loopback(),
+        "MCP HTTP requires a loopback address because it has no authentication"
+    );
     let server = McpServer::new(query::open_read_only(db)?);
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()

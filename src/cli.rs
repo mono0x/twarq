@@ -61,7 +61,7 @@ pub enum Command {
     /// default, or Streamable HTTP at /mcp when --http is given. The database
     /// is opened read-only, same as the query command.
     Mcp {
-        /// Serve Streamable HTTP on this address instead of stdio
+        /// Serve Streamable HTTP on this loopback address instead of stdio
         #[arg(long, value_name = "ADDR")]
         http: Option<SocketAddr>,
     },
