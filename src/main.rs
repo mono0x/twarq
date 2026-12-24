@@ -338,6 +338,23 @@ mod tests {
     }
 
     #[test]
+    fn json_requires_unique_column_names() {
+        let (_dir, db) = setup();
+        let sql = "SELECT 1 a, 2 a";
+        for format in ["json", "jsonl"] {
+            let cli =
+                Cli::try_parse_from(["twarq", "query", "--db", &db, sql, "-f", format]).unwrap();
+            assert!(
+                run(cli, &mut Vec::new())
+                    .unwrap_err()
+                    .to_string()
+                    .contains("AS")
+            );
+        }
+        assert!(run_cli(&["twarq", "query", "--db", &db, sql, "-f", "table"]).contains("1  2"));
+    }
+
+    #[test]
     fn query_expands_json_lists() {
         let (_dir, db) = setup();
 

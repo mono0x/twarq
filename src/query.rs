@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags, params_from_iter};
@@ -51,6 +51,15 @@ pub fn run_query(
         .columns()
         .map(|c| (c.name().to_string(), c.decl_type().map(str::to_uppercase)))
         .collect();
+    if format != Format::Table {
+        let mut names = std::collections::HashSet::new();
+        for (name, _) in &columns {
+            ensure!(
+                names.insert(name),
+                "duplicate column {name:?}: use AS to give each JSON field a unique name"
+            );
+        }
+    }
     let records = stmt
         .query_map(params_from_iter(params), |row| {
             columns
