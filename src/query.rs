@@ -2,6 +2,7 @@ use std::io::Write;
 use std::path::Path;
 
 use anyhow::{Context, Result};
+use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags, params_from_iter};
 use serde_json::{Map, Value};
@@ -12,11 +13,24 @@ use crate::cli::Format;
 /// reader; opening read-only means a malformed or hostile query cannot modify
 /// the archive, and it allows concurrent readers.
 pub fn open_read_only(path: &Path) -> Result<Connection> {
-    Connection::open_with_flags(
+    let mut conn = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )
-    .with_context(|| format!("failed to open {}", path.display()))
+    .with_context(|| format!("failed to open {}", path.display()))?;
+    // The read-only flag alone still permits ATTACH and connection-wide changes.
+    conn.authorizer(Some(|context: AuthContext<'_>| match context.action {
+        AuthAction::Select
+        | AuthAction::Read { .. }
+        | AuthAction::Function { .. }
+        | AuthAction::Recursive
+        | AuthAction::Pragma {
+            pragma_name: "table_info",
+            ..
+        } => Authorization::Allow,
+        _ => Authorization::Deny,
+    }))?;
+    Ok(conn)
 }
 
 /// Executes `sql` and writes the rows to `out` in the requested format.

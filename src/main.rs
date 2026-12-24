@@ -330,14 +330,21 @@ mod tests {
     fn query_rejects_writes() {
         let (_dir, db) = setup();
 
+        let copy = _dir.path().join("copy.db");
         for sql in [
+            &format!("VACUUM INTO '{}'", copy.display()),
             "DELETE FROM tweets",
             "SELECT 1; DELETE FROM tweets",
             "CREATE TABLE x (a)",
+            "ATTACH DATABASE ':memory:' AS other",
+            "BEGIN",
+            "PRAGMA case_sensitive_like = ON",
+            "CREATE TEMP TABLE x (a)",
         ] {
             let cli = Cli::try_parse_from(["twarq", "query", "--db", &db, sql]).unwrap();
             assert!(run(cli, &mut Vec::new()).is_err(), "accepted: {sql}");
         }
+        assert!(!copy.exists());
         let rows = jsonl(&run_cli(&[
             "twarq",
             "query",
