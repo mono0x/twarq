@@ -377,6 +377,38 @@ mod tests {
     }
 
     #[test]
+    fn reimport_refreshes_counts_and_keeps_deletions() {
+        let (dir, db) = setup();
+        for file in ["tweets.js", "deleted-tweets.js"] {
+            let tweet = tweet_js("1001", "旅行", "Mon Sep 24 03:35:21 +0000 2018", "")
+                .replace(r#""favorite_count": "2""#, r#""favorite_count": "8""#);
+            let archive = make_archive(
+                dir.path(),
+                "update.zip",
+                &[
+                    ("account.js", account_js("111", "alice", "Alice")),
+                    (file, format!("[{tweet}]")),
+                ],
+            );
+            run_cli(&["twarq", "import", "--db", &db, archive.to_str().unwrap()]);
+            let rows = jsonl(&run_cli(&[
+                "twarq",
+                "query",
+                "--db",
+                &db,
+                "SELECT favorite_count, deleted FROM tweets WHERE id='1001'",
+            ]));
+            assert_eq!(rows[0]["favorite_count"], 8);
+            assert_eq!(rows[0]["deleted"], file == "deleted-tweets.js");
+        }
+        let old = dir.path().join("alice.zip");
+        run_cli(&["twarq", "import", "--db", &db, old.to_str().unwrap()]);
+        assert!(
+            run_cli(&["twarq", "search", "--db", &db, "--account", "alice", "旅行"]).is_empty()
+        );
+    }
+
+    #[test]
     fn reimport_adds_no_duplicates() {
         let (dir, db) = setup();
 

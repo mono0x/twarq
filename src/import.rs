@@ -381,11 +381,19 @@ fn import_tweets(
     stats: &mut Stats,
 ) -> Result<()> {
     let mut insert = conn.prepare(
-        "INSERT OR IGNORE INTO tweets
+        "INSERT INTO tweets
            (account_id, id, text, created_at, retweet_count, favorite_count,
             source, lang, deleted, in_reply_to_status_id, in_reply_to_user_id,
             in_reply_to_screen_name, urls, hashtags, mentions, media_urls, media_types)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(account_id, id) DO UPDATE SET
+            deleted = excluded.deleted,
+            favorite_count = excluded.favorite_count,
+            retweet_count = excluded.retweet_count
+         WHERE excluded.deleted > tweets.deleted
+            OR (excluded.deleted = tweets.deleted AND
+                (excluded.favorite_count != tweets.favorite_count
+                 OR excluded.retweet_count != tweets.retweet_count))",
     )?;
     let mut skipped = 0usize;
     for wrapper in tweets {

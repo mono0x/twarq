@@ -39,7 +39,11 @@ twarq import archive.zip --verbose                   # per-file progress
 
 Each archive is keyed by the account it belongs to (`data/account.js`), so
 archives from different accounts coexist in one database. Re-importing the
-same archive adds no duplicates. Split data files (`tweets-part1.js` etc.) are
+same archive adds no duplicates. Import older archives first so the latest
+favorite and retweet counts win. Once a tweet is marked deleted, importing
+an older copy cannot make it visible in default searches again.
+
+Split data files (`tweets-part1.js` etc.) are
 picked up automatically. The default database path is `twarq.db`.
 
 ### Search
