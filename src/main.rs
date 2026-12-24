@@ -434,6 +434,41 @@ mod tests {
     }
 
     #[test]
+    fn import_requires_nonempty_ids() {
+        let (dir, db) = setup();
+        let archive = make_archive(
+            dir.path(),
+            "invalid.zip",
+            &[("account.js", account_js("", "unknown", ""))],
+        );
+        let cli = Cli::try_parse_from(["twarq", "import", "--db", &db, archive.to_str().unwrap()])
+            .unwrap();
+        assert!(run(cli, &mut Vec::new()).is_err());
+        let archive = make_archive(
+            dir.path(),
+            "missing.zip",
+            &[
+                ("account.js", account_js("111", "alice", "Alice")),
+                (
+                    "tweets.js",
+                    format!(
+                        "[{}]",
+                        tweet_js("", "missing", "Mon Sep 24 03:35:21 +0000 2018", "")
+                    ),
+                ),
+                ("like.js", r#"[{"like":{}}]"#.into()),
+                ("following.js", r#"[{"following":{}}]"#.into()),
+                ("follower.js", r#"[{"follower":{}}]"#.into()),
+            ],
+        );
+        run_cli(&["twarq", "import", "--db", &db, archive.to_str().unwrap()]);
+        let sql = "SELECT id FROM tweets UNION ALL SELECT tweet_id FROM likes
+                   UNION ALL SELECT following_id FROM following UNION ALL SELECT follower_id FROM followers";
+        let rows = jsonl(&run_cli(&["twarq", "query", "--db", &db, sql]));
+        assert!(rows.iter().all(|row| row["id"] != ""));
+    }
+
+    #[test]
     fn import_skips_malformed_rows_within_transaction() {
         // The whole archive imports in one transaction; a row whose
         // created_at cannot be parsed must be skipped without losing the rows

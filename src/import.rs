@@ -250,6 +250,10 @@ fn import_archive(conn: &Connection, path: &Path, verbose: bool) -> Result<()> {
         bail!("no account.js found; not an X archive?");
     };
 
+    if account.account_id.trim().is_empty() {
+        bail!("missing accountId in account.js");
+    }
+
     // One transaction per archive: without it every INSERT auto-commits and
     // syncs the journal, which makes a full archive take minutes instead of
     // seconds. Rolls back on drop if an error propagates, so an archive is
@@ -280,7 +284,7 @@ fn import_archive(conn: &Connection, path: &Path, verbose: bool) -> Result<()> {
             log(verbose, &format!("{name}: {} deleted tweets", tweets.len()));
         } else if is_data_file(base, "like") {
             let likes: Vec<LikeWrapper> = parse_data_file(zip.by_index(i)?, name)?;
-            import_likes(&tx, &account, &likes, &mut stats)?;
+            import_likes(&tx, &account, &likes, verbose, &mut stats)?;
             log(verbose, &format!("{name}: {} likes", likes.len()));
         } else if is_data_file(base, "follower") {
             let followers: Vec<FollowerWrapper> = parse_data_file(zip.by_index(i)?, name)?;
@@ -290,6 +294,8 @@ fn import_archive(conn: &Connection, path: &Path, verbose: bool) -> Result<()> {
                 followers.iter().map(|w| &w.follower),
                 "INSERT OR IGNORE INTO followers (account_id, follower_id, user_link)
                  VALUES (?, ?, ?)",
+                verbose,
+                &mut stats.skipped,
             )?;
             log(verbose, &format!("{name}: {} followers", followers.len()));
         } else if is_data_file(base, "following") {
@@ -300,6 +306,8 @@ fn import_archive(conn: &Connection, path: &Path, verbose: bool) -> Result<()> {
                 following.iter().map(|w| &w.following),
                 "INSERT OR IGNORE INTO following (account_id, following_id, user_link)
                  VALUES (?, ?, ?)",
+                verbose,
+                &mut stats.skipped,
             )?;
             log(verbose, &format!("{name}: {} following", following.len()));
         }
@@ -396,6 +404,11 @@ fn import_tweets(
     let mut changed = 0;
     for wrapper in tweets {
         let tweet = &wrapper.tweet;
+        if tweet.id_str.trim().is_empty() {
+            log(verbose, "skipping tweet without id_str");
+            stats.skipped += 1;
+            continue;
+        }
         let Some(created_at) = parse_created_at(&tweet.created_at) else {
             log(
                 verbose,
@@ -453,6 +466,7 @@ fn import_likes(
     conn: &Connection,
     account: &Account,
     likes: &[LikeWrapper],
+    verbose: bool,
     stats: &mut Stats,
 ) -> Result<()> {
     let mut insert = conn.prepare(
@@ -460,6 +474,11 @@ fn import_likes(
     )?;
     for wrapper in likes {
         let like = &wrapper.like;
+        if like.tweet_id.trim().is_empty() {
+            log(verbose, "skipping like without tweetId");
+            stats.skipped += 1;
+            continue;
+        }
         stats.likes += insert.execute(params![
             account.account_id,
             like.tweet_id,
@@ -476,10 +495,17 @@ fn import_follows<'a>(
     account: &Account,
     follows: impl IntoIterator<Item = &'a Follow>,
     insert_sql: &str,
+    verbose: bool,
+    skipped: &mut usize,
 ) -> Result<usize> {
     let mut inserted = 0;
     let mut insert = conn.prepare(insert_sql)?;
     for follow in follows {
+        if follow.account_id.trim().is_empty() {
+            log(verbose, "skipping follow without accountId");
+            *skipped += 1;
+            continue;
+        }
         inserted += insert.execute(params![
             account.account_id,
             follow.account_id,
