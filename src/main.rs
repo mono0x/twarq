@@ -542,6 +542,14 @@ mod tests {
     }
 
     #[test]
+    fn table_escapes_control_characters() {
+        let (_dir, db) = setup();
+        let sql = "SELECT char(27) || 'test' || char(13) AS [a\tb]";
+        let output = run_cli(&["twarq", "query", "--db", &db, sql, "-f", "table"]);
+        assert_eq!(output, "a b\n------\n test\n");
+    }
+
+    #[test]
     fn table_format_aligns_columns() {
         let (_dir, db) = setup();
         let output = run_cli(&[

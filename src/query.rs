@@ -87,7 +87,10 @@ pub fn run_query(
             let cells = records
                 .map(|record| Ok(record?.iter().map(to_cell).collect::<Vec<_>>()))
                 .collect::<rusqlite::Result<Vec<_>>>()?;
-            let names: Vec<String> = columns.into_iter().map(|(name, _)| name).collect();
+            let names: Vec<String> = columns
+                .into_iter()
+                .map(|(name, _)| name.replace(char::is_control, " "))
+                .collect();
             write_table(out, &names, &cells)?;
         }
     }
@@ -124,9 +127,8 @@ fn to_object(columns: &[(String, Option<String>)], record: Vec<Value>) -> Map<St
 fn to_cell(value: &Value) -> String {
     match value {
         Value::Null => String::new(),
-        // Newlines would break the row alignment.
-        Value::String(s) => s.replace('\n', " "),
-        other => other.to_string(),
+        Value::String(s) => s.replace(char::is_control, " "),
+        other => other.to_string().replace(char::is_control, " "),
     }
 }
 
