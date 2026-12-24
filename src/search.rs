@@ -14,8 +14,12 @@ pub fn run(conn: &Connection, out: &mut impl Write, args: &SearchArgs) -> Result
     for keyword in &args.keywords {
         // LIKE is case-insensitive for ASCII only, which is enough here:
         // Japanese has no case.
-        conditions.push(format!("{text_column} LIKE '%' || ? || '%'"));
-        params.push(keyword.clone());
+        conditions.push(format!("{text_column} LIKE ? ESCAPE '!'"));
+        let escaped = keyword
+            .replace('!', "!!")
+            .replace('%', "!%")
+            .replace('_', "!_");
+        params.push(format!("%{escaped}%"));
     }
     if let Some(account) = &args.account {
         conditions.push("a.username = ?".into());

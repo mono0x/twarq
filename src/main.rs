@@ -266,6 +266,20 @@ mod tests {
     }
 
     #[test]
+    fn search_matches_literal_keywords() {
+        let (_dir, db) = setup();
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute("UPDATE tweets SET text = '50%_OFF!' WHERE id = '1001'", [])
+            .unwrap();
+        for keyword in ["%", "_", "50%_off!"] {
+            let rows = jsonl(&run_cli(&["twarq", "search", "--db", &db, keyword]));
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0]["id"], "1001");
+            assert!(run_cli(&["twarq", "search", "--db", &db, "--likes", keyword]).is_empty());
+        }
+    }
+
+    #[test]
     fn search_likes() {
         let (_dir, db) = setup();
 
