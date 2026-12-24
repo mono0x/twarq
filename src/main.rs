@@ -533,6 +533,15 @@ mod tests {
     }
 
     #[test]
+    fn schema_json_is_one_document() {
+        let (_dir, db) = setup();
+        let output = run_cli(&["twarq", "schema", "--db", &db, "-f", "json"]);
+        let schema: serde_json::Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(schema["columns"][0]["table_name"], "accounts");
+        assert_eq!(schema["counts"][0]["rows"], 2);
+    }
+
+    #[test]
     fn table_format_aligns_columns() {
         let (_dir, db) = setup();
         let output = run_cli(&[

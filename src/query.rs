@@ -170,7 +170,6 @@ pub fn print_schema(conn: &Connection, out: &mut impl Write, format: Format) -> 
         FROM sqlite_schema m JOIN pragma_table_info(m.name) p
         WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
         ORDER BY m.name, p.cid";
-    run_query(conn, out, format, COLUMNS, &[], None)?;
 
     const COUNTS: &str = "
         SELECT 'accounts' AS table_name, count(*) AS rows FROM accounts
@@ -178,5 +177,16 @@ pub fn print_schema(conn: &Connection, out: &mut impl Write, format: Format) -> 
         UNION ALL SELECT 'likes', count(*) FROM likes
         UNION ALL SELECT 'followers', count(*) FROM followers
         UNION ALL SELECT 'following', count(*) FROM following";
-    run_query(conn, out, format, COUNTS, &[], None)
+    if format == Format::Json {
+        write!(out, "{{\"columns\": ")?;
+    }
+    run_query(conn, out, format, COLUMNS, &[], None)?;
+    if format == Format::Json {
+        write!(out, ", \"counts\": ")?;
+    }
+    run_query(conn, out, format, COUNTS, &[], None)?;
+    if format == Format::Json {
+        writeln!(out, "}}")?;
+    }
+    Ok(())
 }
