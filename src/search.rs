@@ -22,7 +22,7 @@ pub fn run(conn: &Connection, out: &mut impl Write, args: &SearchArgs) -> Result
         params.push(format!("%{escaped}%"));
     }
     if let Some(account) = &args.account {
-        conditions.push("a.username = ?".into());
+        conditions.push("a.username = ? COLLATE NOCASE".into());
         params.push(account.trim_start_matches('@').to_string());
     }
 
@@ -42,11 +42,13 @@ pub fn run(conn: &Connection, out: &mut impl Write, args: &SearchArgs) -> Result
         params.push(until.clone());
     }
     if let Some(mentions) = &args.mentions {
-        conditions.push("EXISTS (SELECT 1 FROM json_each(t.mentions) WHERE value = ?)".into());
+        conditions.push(
+            "EXISTS (SELECT 1 FROM json_each(t.mentions) WHERE value = ? COLLATE NOCASE)".into(),
+        );
         params.push(mentions.trim_start_matches('@').to_string());
     }
     if let Some(reply_to) = &args.reply_to {
-        conditions.push("t.in_reply_to_screen_name = ?".into());
+        conditions.push("t.in_reply_to_screen_name = ? COLLATE NOCASE".into());
         params.push(reply_to.trim_start_matches('@').to_string());
     }
     if args.has_media {

@@ -199,7 +199,7 @@ mod tests {
             &db,
             "旅行",
             "--account",
-            "alice",
+            "Alice",
         ]));
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["id"], "1001");
@@ -230,7 +230,7 @@ mod tests {
             "--db",
             &db,
             "--reply-to",
-            "@carol",
+            "@Carol",
         ]));
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["id"], "1002");
@@ -241,7 +241,7 @@ mod tests {
             "--db",
             &db,
             "--mentions",
-            "@carol",
+            "@Carol",
         ]));
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["id"], "1002");
