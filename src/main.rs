@@ -544,7 +544,7 @@ mod tests {
             let conn = query::open_read_only(Path::new(&db)).unwrap();
             let (client_io, server_io) = tokio::io::duplex(64 * 1024);
             let server = tokio::spawn(async move {
-                let service = mcp::McpServer::new(conn).serve(server_io).await.unwrap();
+                let service = mcp::McpServer::new(conn).unwrap().serve(server_io).await.unwrap();
                 service.waiting().await.unwrap();
             });
             let client = ().serve(client_io).await.unwrap();
@@ -566,12 +566,22 @@ mod tests {
 
             // Bad SQL must surface as a tool-level error the model can read,
             // not as an opaque protocol error.
+            for sql in ["SELECT nope", "SELECT zeroblob(1048577)", "SELECT 'a' LIKE printf('%1025s', 'a')"] {
+                let mut params = CallToolRequestParams::new("query");
+                params.arguments = serde_json::json!({"sql": sql}).as_object().cloned();
+                let result = client.call_tool(params).await.unwrap();
+                assert_eq!(result.is_error, Some(true), "{sql}");
+            }
+
             let mut params = CallToolRequestParams::new("query");
-            params.arguments = serde_json::json!({"sql": "SELECT nope"})
-                .as_object()
-                .cloned();
+            params.arguments = serde_json::json!({
+                "sql": "WITH RECURSIVE t(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM t WHERE n < 1000000000) SELECT count(*) FROM t"
+            }).as_object().cloned();
             let result = client.call_tool(params).await.unwrap();
             assert_eq!(result.is_error, Some(true));
+            assert!(result.content[0].as_text().unwrap().text.contains("interrupted"));
+            let result = client.call_tool(CallToolRequestParams::new("schema")).await.unwrap();
+            assert_ne!(result.is_error, Some(true));
 
             client.cancel().await.unwrap();
             server.await.unwrap();
@@ -599,7 +609,7 @@ mod tests {
             .unwrap();
         rt.block_on(async {
             let conn = query::open_read_only(Path::new(&db)).unwrap();
-            let router = mcp::http_router(mcp::McpServer::new(conn));
+            let router = mcp::http_router(mcp::McpServer::new(conn).unwrap());
 
             let post = async |body: serde_json::Value| {
                 let request = Request::post("/mcp")

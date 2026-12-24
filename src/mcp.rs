@@ -1,6 +1,7 @@
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, ensure};
 use rmcp::handler::server::wrapper::Parameters;
@@ -9,6 +10,7 @@ use rmcp::transport::streamable_http_server::session::local::LocalSessionManager
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
 use rmcp::{ServerHandler, ServiceExt, tool, tool_handler, tool_router};
 use rusqlite::Connection;
+use rusqlite::limits::Limit;
 use serde::Deserialize;
 
 use crate::cli::{Format, SearchArgs};
@@ -17,7 +19,7 @@ use crate::search;
 
 /// Runs the MCP server on stdio until the client disconnects.
 pub fn run_stdio(db: &Path) -> Result<()> {
-    let server = McpServer::new(query::open_read_only(db)?);
+    let server = McpServer::new(query::open_read_only(db)?)?;
     // One client, one request at a time: no worker threads needed.
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -38,7 +40,7 @@ pub fn run_http(db: &Path, addr: SocketAddr) -> Result<()> {
         addr.ip().is_loopback(),
         "MCP HTTP requires a loopback address because it has no authentication"
     );
-    let server = McpServer::new(query::open_read_only(db)?);
+    let server = McpServer::new(query::open_read_only(db)?)?;
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?
@@ -143,25 +145,35 @@ pub struct QueryParams {
 
 #[tool_router]
 impl McpServer {
-    pub fn new(conn: Connection) -> Self {
-        Self {
+    pub fn new(conn: Connection) -> Result<Self> {
+        // The progress handler cannot interrupt a single expensive LIKE operation.
+        conn.set_limit(Limit::SQLITE_LIMIT_LENGTH, 1 << 20)?;
+        conn.set_limit(Limit::SQLITE_LIMIT_LIKE_PATTERN_LENGTH, 1024)?;
+        Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
-        }
+        })
     }
 
     /// Runs `f` against the connection and turns its output into a tool
     /// result. Failures (e.g. bad SQL) become tool-level errors so the
     /// calling model sees the message instead of an opaque protocol error.
     fn call(&self, f: impl FnOnce(&Connection, &mut Vec<u8>) -> Result<()>) -> CallToolResult {
-        let conn = self
-            .conn
-            .lock()
-            .expect("database connection mutex poisoned");
-        let mut out = Vec::new();
-        match f(&conn, &mut out) {
-            Ok(()) => CallToolResult::success(vec![ContentBlock::text(
-                String::from_utf8_lossy(&out).into_owned(),
-            )]),
+        let execute = || -> Result<String> {
+            let mut conn = self
+                .conn
+                .lock()
+                .expect("database connection mutex poisoned");
+            let start = Instant::now();
+            conn.progress_handler(
+                10_000,
+                Some(move || start.elapsed() >= Duration::from_secs(5)),
+            )?;
+            let mut out = Vec::new();
+            f(&conn, &mut out)?;
+            Ok(String::from_utf8(out)?)
+        };
+        match execute() {
+            Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
             Err(e) => CallToolResult::error(vec![ContentBlock::text(format!("{e:#}"))]),
         }
     }

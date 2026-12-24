@@ -6,6 +6,11 @@ Runs an MCP server exposing `search_tweets`, `search_likes`, `query` and
 `schema` as tools, so MCP clients such as Claude Code can search the
 archive. The database is opened read-only.
 
+MCP limits SQLite strings, blobs and rows to 1 MiB and `LIKE` and `GLOB`
+patterns to 1,024 bytes. SQLite checks elapsed time periodically between
+instructions and interrupts queries after five seconds. A single operation
+may take longer. These limits apply only to MCP.
+
 ## Connect over stdio
 
 ```sh
