@@ -1,12 +1,12 @@
 [tools]
-dprint = "0.63.0"
-goreleaser = "2.18.3"
+dprint = "0.67.1"
+goreleaser = "2.20.6"
 "github:jdx/arbitre" = "3.1.0"
-"github:rust-cross/cargo-zigbuild" = "0.23.4"
+"github:rust-cross/cargo-zigbuild" = "v0.25.0"
 "github:secretlint/secretlint" = { version = "v15.2.0", bin = "secretlint" }
 hk = "2.19.0"
-rust = "1.99.1"
-shellcheck = "0.11.0"
+rust = "1.100.1"
+shellcheck = "0.12.0"
 zig = "0.15.2"
 
 [settings]
