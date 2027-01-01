@@ -30,9 +30,9 @@ jobs:
           ref: refs/tags/${{ inputs.tag }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: jdx/mise-action@v5.2.0
+      - uses: jdx/mise-action@v5.6.2
         with:
-          version: 2026.10.17
+          version: 2026.12.11
           cache: false
       - name: Build release archives
         env:
